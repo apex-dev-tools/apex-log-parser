@@ -9,19 +9,13 @@
 
 import { writeSync } from 'node:fs';
 import { flag, runIfMain } from '../../scripts/cli.js';
-import type { LogEngine } from '../../src/next/engine/engine.js';
 import { largeLogs, makeLog } from '../fixtures/fixtures.js';
+import { engineNamed } from './engines.js';
 
 export const PLAIN_MARKER = '--- plain loop ---';
 export const GC_MARKER = '--- after full GCs ---';
 const WARMUP = 20;
 const ROUNDS = 10;
-
-// One build per process, as in production: each entry holds an idle builder over its own source.
-async function engineNamed(name: string | null): Promise<LogEngine> {
-  if (name === 'browser') return (await import('../../src/next/engine/browser.js')).browserEngine;
-  return (await import('../../src/next/engine/node.js')).nodeEngine;
-}
 
 // Synchronous, as V8's trace is, so no line of one phase can land after the next one's marker.
 const mark = (marker: string): void => {
@@ -33,7 +27,7 @@ runIfMain(import.meta.url, async () => {
   if (!gc) throw new Error('Run with node --expose-gc');
   const engine = await engineNamed(flag(process.argv.slice(2), '--engine'));
   // largeLogs always holds this log. Its times pass 2^30 ns, as those of any log over a second do.
-  const bytes = new TextEncoder().encode(makeLog(largeLogs['parse_8mb']!));
+  const bytes = new TextEncoder().encode(makeLog(largeLogs.parse_8mb!));
   // The fixture writer's code loses its layouts here, before the markers: only the engine's count.
   gc();
   for (let i = 0; i < WARMUP; i++) engine.build(bytes);

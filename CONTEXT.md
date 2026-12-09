@@ -50,9 +50,23 @@ frame's exit details.
 The facts a folded exit line stated, such as the row count of `SOQL_EXECUTE_END`. Null when the
 frame never closed.
 
-**Unterminated frame**:
-A frame that the log does not close, because the log ends or the platform dropped its exit line.
-_Avoid_: truncated event (truncation is a different thing, see below)
+**Details**:
+The values an event's line states beyond its text, such as a query's plan, or that the parser reads
+from the rows after it, such as whether a throw was caught. Not exit details.
+
+**Caught**:
+The parser's reading of a throw from the row after it: a `FATAL_ERROR` follows, or another row
+does. The log does not state it.
+
+**Unclosed frame**:
+A frame whose end is inferred: a later exit line not its own unwinds it, as after an exception or
+a skipped block, or the log stops first. A type with no exit line, which the next line ends, is not
+one.
+_Avoid_: unterminated frame, truncated event (truncation is a different thing, see below)
+
+**Unwind**:
+To end open frames at an exit line that is not their own, as the frame it closes is further out
+or an exception passed. Each one ends at that line.
 
 **Id**:
 An event's position in log order. Unique and the same for the same log text, but valid only within
@@ -69,7 +83,8 @@ An event type's number, the same in every parse and every release. Not an event'
 _Avoid_: id (alone), type index
 
 **Type info**:
-What is true of every event of one type: its category, debug category, level, kind and exit types.
+What is true of every event of one type: its debug category, level, kind, exit types and whether its
+own time uses application server CPU.
 It belongs to the type, never to one event.
 _Avoid_: event metadata
 
@@ -77,7 +92,7 @@ _Avoid_: event metadata
 One `|`-separated part of a line after its timestamp and event type, such as the row count of
 `SOQL_EXECUTE_END`. Each event type names its fields, in line order. A field the line does not state
 is null.
-_Avoid_: column (a different thing, see below), part
+_Avoid_: column (a different thing, see below), part, object field (a different thing, see below)
 
 **Layout**:
 An event type's fields, in order. A layout is either seen in real logs or only taken from the
@@ -92,12 +107,51 @@ What an event type means for analysis: a method frame, an execution, a package b
 query, a SOSL search, a DML operation, and so on.
 _Avoid_: classification
 
-**Category**:
-The timeline group an event type belongs to, such as Apex, SOQL or Automation. Not the Salesforce
-debug category.
-
 **Debug category**:
 The Salesforce debug log category an event type belongs to, such as `apexCode` or `database`.
+
+## Variables
+
+**Variable**:
+A name a `FINEST` log records a value or a declaration for, as it stood at one event.
+
+**Write**:
+A `VARIABLE_ASSIGNMENT` line: a variable's name, its value as text, and an address after it on
+some lines. A value holds until the next write to the same name.
+_Avoid_: assignment event
+
+**Declaration**:
+A `VARIABLE_SCOPE_BEGIN` line: a variable's name and type, and whether it is static. The log writes
+no end to a declaration.
+
+**Local**:
+A variable a frame wrote or declared itself, whose name holds no `.`. A caller's locals are not in
+the frame it calls.
+
+**Static**:
+A variable whose name the log writes after its class, as `ns.MyClass.NAME`. It lives for the
+transaction, so a write in any frame holds for every event after it.
+
+**Object field**:
+A variable of the object a frame runs on, which the log names as `this.<name>`. Every frame on the
+same object sees it. The API lists them as `fields`.
+_Avoid_: field (a part of a line, see above)
+
+**Address**:
+The text the log writes for an object, `0x` and hex digits. An object field's write states the
+address of the object the field belongs to; any other write, the object its value is. The platform
+reuses an address once the object at it is gone.
+
+**Object**:
+What lived at one address for a time: from the `this` write that named its class, to the end of
+the frame that made it. A construction at the address after that is a new object. The parser's
+reading: the log states no object's end.
+
+**Recording frame**:
+The frame whose variables an event sees: the nearest frame at or above it with a write or
+declaration of its own by then, or the frame the event is in when none has one. A query or a
+system call records none, so the Apex frame that issued it answers.
+_Avoid_: scope frame
 
 ## Figures
 
@@ -136,4 +190,4 @@ A line the parser could not read.
 
 **Truncation**:
 Content the platform did not write: a skipped block (`*** Skipped N bytes`) or the end of a log that
-hit the maximum size. Not an unterminated frame.
+hit the maximum size. Not an unclosed frame.

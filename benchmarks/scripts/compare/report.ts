@@ -37,7 +37,8 @@ function inBand(results: readonly FileResult[], band: (typeof BANDS)[number]): F
   return results.filter((r) => BANDS.find((b) => r.bytes <= b.max) === band);
 }
 
-const steady = (m: Measurement): number => percentile(m.warmRunsMs, 50);
+const p50 = (values: readonly number[]): number => percentile(values, 50);
+const steady = (m: Measurement): number => p50(m.warmRunsMs);
 const cold = (m: Measurement): number => m.coldMs;
 const kept = (m: Measurement): number => m.retainedBytes;
 
@@ -90,7 +91,6 @@ function renderParity(results: readonly FileResult[]): string[] {
     out.push(
       `**${pair}:** ${compared.length - differing.length - failed.length} of ${compared.length} identical, ${differing.length} differ, ${failed.length} failed to compare.`,
       '',
-      ...renderExplained(compared.map((c) => c.d)),
     );
     for (const { file, d } of differing.slice(0, 20)) {
       out.push(`- \`${file}\`: ${d.differing} of ${d.records} records differ`);
@@ -102,25 +102,6 @@ function renderParity(results: readonly FileResult[]): string[] {
     out.push('');
   }
   return out;
-}
-
-/** The known differences, by rule: the fields each one explains and the logs it was in. */
-function renderExplained(diffs: readonly (DiffResult | Failure)[]): string[] {
-  const rules = new Map<string, { fields: number; logs: number }>();
-  for (const d of diffs) {
-    if (isFailure(d)) continue;
-    for (const [rule, fields] of Object.entries(d.explained)) {
-      const seen = rules.get(rule) ?? { fields: 0, logs: 0 };
-      rules.set(rule, { fields: seen.fields + fields, logs: seen.logs + 1 });
-    }
-  }
-  if (!rules.size) return [];
-  return [
-    'Known differences, counted as identical:',
-    '',
-    ...[...rules].map(([rule, n]) => `- \`${rule}\`: ${n.fields} fields in ${n.logs} logs`),
-    '',
-  ];
 }
 
 function renderPerformance(results: readonly FileResult[], engines: readonly string[]): string[] {
@@ -158,7 +139,7 @@ function renderPerformance(results: readonly FileResult[], engines: readonly str
         const ratios = rows.flatMap((r) =>
           r.base && pick(r.base) > 0 ? [pick(r.m) / pick(r.base)] : [],
         );
-        return fromRatio(percentile(ratios, 50), measure);
+        return fromRatio(p50(ratios), measure);
       };
       out.push(
         `| ${name} | ${formatMs(at(steady, 50))} | ${formatMs(at(steady, 95))} | ${formatMs(at(cold, 50))} | ${formatMs(at(cold, 95))} | ${formatBytes(at(kept, 50))} | ${formatBytes(at(kept, 95))} | ${vsBase(steady, 'time')} | ${vsBase(cold, 'time')} | ${vsBase(kept, 'memory')} |`,
@@ -249,17 +230,10 @@ function renderChange(
         format: (n: number) => string,
         measure: Measure,
       ): string => {
-        const was = percentile(
-          pairs.map((p) => pick(p.was)),
-          50,
-        );
-        const now = percentile(
-          pairs.map((p) => pick(p.now)),
-          50,
-        );
-        const ratio = percentile(
+        const was = p50(pairs.map((p) => pick(p.was)));
+        const now = p50(pairs.map((p) => pick(p.now)));
+        const ratio = p50(
           pairs.flatMap((p) => (pick(p.was) > 0 ? [pick(p.now) / pick(p.was)] : [])),
-          50,
         );
         return `${format(was)} → ${format(now)}, ${fromRatio(ratio, measure)}`;
       };

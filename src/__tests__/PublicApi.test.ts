@@ -2,93 +2,181 @@
  * Copyright (c) 2026 Certinia Inc. All rights reserved.
  */
 import type {
-  CPUType,
+  AnyDetails,
+  ApexEvent,
+  ApexLog,
+  Columns,
+  CountColumn,
   DebugCategory,
+  DebugCategoryToken,
   DebugLevelSetting,
-  DebugLevels,
+  DetailsOf,
+  EndedBy,
+  EventDetails,
+  EventFields,
+  EventOf,
+  EventType,
+  EventTypeInfo,
+  ExplainPlan,
+  FlowType,
+  FrameEvent,
   GovernorLimits,
-  GovernorSnapshot,
+  HeapColumn,
   IssueType,
-  LimitMetricKey,
-  LimitMetricMeta,
-  LimitMetricUnit,
-  LimitObservation,
+  Kind,
+  LeafEvent,
+  Level,
+  LimitMetric,
+  LimitSnapshot,
   Limits,
+  LimitUnit,
+  LimitUsage,
   LimitValue,
-  LineNumber,
-  LogCategory,
-  LogEventType,
+  LogAbortSignal,
+  LogBlob,
+  LogBuffers,
   LogIssue,
-  LogLevel,
+  LogPlace,
+  LogResponse,
+  LogSource,
+  LogStream,
   LogTimezone,
+  LogTruncation,
+  LogTruncationRegion,
+  LogWorker,
   NamespaceLimits,
-  RunningTotalObservation,
+  ObjectState,
+  ParseOptions,
+  ParsePhase,
+  ParseProgress,
+  ProfilingDetails,
+  ProfilingRow,
+  ProfilingSection,
+  Rollups,
+  RunningUsage,
   SelfTotal,
-  Truncation,
-  TruncationRegion,
+  Shape,
+  StaticClass,
+  StreamRead,
+  TextColumn,
+  TransferableLog,
+  TruncationKind,
   UserInfo,
-} from '../index.js';
-import * as root from '../index.js';
+  Variable,
+  Variables,
+} from '../browser.js';
+import * as browser from '../browser.js';
+import * as node from '../node.js';
 
-// The published surface is a contract with the log-viewer and the MCP server, so a change to it must
-// be deliberate. Object.keys sees runtime bindings only, hence the type positions below.
-const ROOT_EXPORTS = [
-  'ALL_LIMIT_METRICS',
-  'ALL_LOG_CATEGORIES',
-  'ApexLog',
-  'ApexLogParser',
-  'CodeUnitStartedLine',
-  'DMLBeginLine',
-  'ExecutionStartedLine',
-  'HeapAllocateLine',
-  'LIMIT_METRIC',
-  'LimitUsageLine',
-  'LOG_CATEGORY',
-  'LOG_LEVEL',
-  'LogEvent',
-  'MethodEntryLine',
+// The package root is what every consumer imports, so a change to it must be deliberate.
+// Object.keys sees runtime bindings only, hence the type positions below.
+const PUBLIC_EXPORTS = [
+  'DEBUG_CATEGORY',
+  'DEBUG_CATEGORY_TOKEN',
+  'DEFAULT_NAMESPACE',
+  'ENDED_BY',
+  'EVENT_TYPE_NAMES',
+  'EVENT_TYPES',
+  'eventType',
+  'FLOW_TYPE',
+  'fromBuffers',
+  'ISSUE_TYPE',
+  'KIND',
+  'LEVEL',
+  'LIMIT_METRICS',
+  'LIMIT_UNIT',
+  'LINE_NUMBER',
   'parse',
-  'SOQLExecuteBeginLine',
-  'SOQLExecuteExplainLine',
-  'SOSLExecuteBeginLine',
+  'PARSE_PHASE',
+  'PROFILING_SECTION',
+  'SHAPE',
+  'toBuffers',
+  'TRUNCATION_KIND',
 ];
 
 // Fails the typecheck, not the test run, if a public type is removed or renamed.
 interface PublicTypeSurface {
-  cpuType: CPUType;
+  anyDetails: AnyDetails;
+  apexEvent: ApexEvent;
+  apexLog: ApexLog;
+  columns: Columns;
+  countColumn: CountColumn;
   debugCategory: DebugCategory;
+  debugCategoryToken: DebugCategoryToken;
   debugLevelSetting: DebugLevelSetting;
-  debugLevels: DebugLevels;
+  detailsOf: DetailsOf<'SOQL_EXECUTE_BEGIN'>;
+  endedBy: EndedBy;
+  eventDetails: EventDetails;
+  eventFields: EventFields;
+  eventOf: EventOf<'METHOD_ENTRY'>;
+  eventType: EventType;
+  eventTypeInfo: EventTypeInfo;
+  explainPlan: ExplainPlan;
+  flowType: FlowType;
+  frameEvent: FrameEvent;
   governorLimits: GovernorLimits;
-  governorSnapshot: GovernorSnapshot;
+  heapColumn: HeapColumn;
   issueType: IssueType;
-  limitMetricKey: LimitMetricKey;
-  limitMetricMeta: LimitMetricMeta;
-  limitMetricUnit: LimitMetricUnit;
-  limitObservation: LimitObservation;
-  limitValue: LimitValue;
+  kind: Kind;
+  leafEvent: LeafEvent;
+  level: Level;
+  limitMetric: LimitMetric;
   limits: Limits;
-  lineNumber: LineNumber;
-  logCategory: LogCategory;
-  logEventType: LogEventType;
+  limitSnapshot: LimitSnapshot;
+  limitUnit: LimitUnit;
+  limitUsage: LimitUsage;
+  limitValue: LimitValue;
+  logAbortSignal: LogAbortSignal;
+  logBlob: LogBlob;
+  logBuffers: LogBuffers;
   logIssue: LogIssue;
-  logLevel: LogLevel;
+  logPlace: LogPlace;
+  logResponse: LogResponse;
+  logSource: LogSource;
+  logStream: LogStream;
   logTimezone: LogTimezone;
+  logTruncation: LogTruncation;
+  logTruncationRegion: LogTruncationRegion;
+  logWorker: LogWorker;
   namespaceLimits: NamespaceLimits;
-  runningTotalObservation: RunningTotalObservation;
+  objectState: ObjectState;
+  parseOptions: ParseOptions;
+  parsePhase: ParsePhase;
+  parseProgress: ParseProgress;
+  profilingDetails: ProfilingDetails;
+  profilingRow: ProfilingRow;
+  profilingSection: ProfilingSection;
+  rollups: Rollups;
+  runningUsage: RunningUsage;
   selfTotal: SelfTotal;
-  truncation: Truncation;
-  truncationRegion: TruncationRegion;
+  shape: Shape;
+  staticClass: StaticClass;
+  streamRead: StreamRead;
+  transferableLog: TransferableLog;
+  textColumn: TextColumn;
+  truncationKind: TruncationKind;
   userInfo: UserInfo;
+  variable: Variable;
+  variables: Variables;
 }
 
-describe('public API', () => {
-  it('exports the parser, the event classes and the const companions only', () => {
-    expect(new Set(Object.keys(root))).toEqual(new Set(ROOT_EXPORTS));
-  });
+// Both builds must state one surface, so a caller's types hold whichever condition resolves.
+node satisfies typeof browser;
+browser satisfies typeof node;
+
+describe('the public API', () => {
+  it.each([
+    ['node', node],
+    ['browser', browser],
+  ])(
+    'the %s build exports parse, the buffer pair, the catalog and the const companions only',
+    (_build, entry) => {
+      expect(new Set(Object.keys(entry))).toEqual(new Set(PUBLIC_EXPORTS));
+    },
+  );
 
   it('every public type is reachable from the entry point', () => {
-    const surface: Pick<PublicTypeSurface, 'logLevel'> = { logLevel: root.LOG_LEVEL.Fine };
-    expect(surface.logLevel).toBe('FINE');
+    const surface: Pick<PublicTypeSurface, 'level'> = { level: browser.LEVEL.Fine };
+    expect(surface.level).toBe('FINE');
   });
 });

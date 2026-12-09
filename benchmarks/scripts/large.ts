@@ -1,18 +1,28 @@
 // For logs too large for CodSpeed. Compare branches: --json=<path> on one, --baseline=<path> on the other.
-//   pnpm run bench:large [--engine=legacy|next] [--runs=5] [--json=<path>] [--baseline=<path>]
-//     [--max-heap-growth=<percent>]
-// --baseline matches logs by name, so one engine's --json is the other's baseline.
+//   pnpm run bench:large [--runs=5] [--json=<path>] [--baseline=<path>] [--max-heap-growth=<percent>] [--peak] [--engine=node|browser]
+// --baseline matches logs by name. baselines/legacy-v0.3.json is the legacy parser's last run.
 // --max-heap-growth fails the run when a log's heap grows past it. Time is not gated: CI runners are noisy.
+// --peak also states the median peak RSS growth of a cold parse, one fresh process per run (peak.ts).
+// --engine=browser measures the browser build's engine; a node run's --json as --baseline compares the two.
+// Each engine loads from the bench bundle, as dist ships it. `pnpm run bench:large` builds it.
 
-import { readFileSync, writeFileSync } from 'node:fs';
-import process, { argv } from 'node:process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { argv } from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { runJsonChild } from '../../scripts/child.js';
 import { flag, runIfMain } from '../../scripts/cli.js';
-import { parse } from '../../src/index.js';
-import { nodeEngine } from '../../src/next/engine/node.js';
+import type { LogEngine } from '../../src/engine/engine.js';
 import { largeLogs, makeLog } from '../fixtures/fixtures.js';
-import { liveBytes } from './memory.js';
+import type { EngineCode } from './engines.js';
+import { engineNamed } from './engines.js';
+import type { PeakResult } from './peak.js';
+import { median, runsFlag, timedRuns } from './runs.js';
 import type { Measure } from './versus.js';
 import { parts } from './versus.js';
+
+const peakScript = fileURLToPath(new URL('./peak.ts', import.meta.url));
 
 interface LargeResult {
   name: string;
@@ -20,16 +30,9 @@ interface LargeResult {
   ms: number;
   /** Heap and array buffers the parse result holds, in bytes. */
   heapBytes: number;
+  /** Median growth in resident memory (RSS) at the peak of a cold parse, in bytes; only with `--peak`. */
+  peakBytes?: number;
 }
-
-// Each engine parses from the input it takes, made before the timing starts.
-const ENGINES: Readonly<Record<string, (log: string) => () => unknown>> = {
-  legacy: (log) => () => parse(log),
-  next: (log) => {
-    const bytes = new TextEncoder().encode(log);
-    return () => nodeEngine.build(bytes);
-  },
-};
 
 /** One line per log, with the change from the baseline when it has the same log. */
 export function report(results: LargeResult[], baseline: LargeResult[] = []): string[] {
@@ -48,7 +51,13 @@ export function report(results: LargeResult[], baseline: LargeResult[] = []): st
     const before = baseline.find((b) => b.name === result.name);
     // A renamed log would otherwise print as if no baseline had been given.
     const missing = baseline.length && !before ? ' (not in baseline)' : '';
-    return `${result.name}: ${figure(result.ms, before?.ms, ms, 'time')}, heap ${figure(result.heapBytes, before?.heapBytes, mb, 'memory')}${missing}`;
+    // A baseline from before --peak states none, which must not read as no change.
+    const noPeak = before && before.peakBytes === undefined ? ' (no baseline peak)' : '';
+    const peak =
+      result.peakBytes === undefined
+        ? ''
+        : `, peak RSS ${figure(result.peakBytes, before?.peakBytes, mb, 'memory')}${noPeak}`;
+    return `${result.name}: ${figure(result.ms, before?.ms, ms, 'time')}, heap ${figure(result.heapBytes, before?.heapBytes, mb, 'memory')}${peak}${missing}`;
   });
 }
 
@@ -66,52 +75,54 @@ export function heapGrowth(
     .map((result) => result.name);
 }
 
-export function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length / 2;
-  return Number.isInteger(middle)
-    ? ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
-    : (sorted[Math.floor(middle)] ?? 0);
+/**
+ * The median parse time (ms), and the median heap and array buffers the result holds (bytes), over
+ * `runs` parses of `log`. Its bytes are made before the timing starts, so neither figure counts
+ * them. `parse-heap.test.ts` pins the bytes per character. `engine` is the node build's by default.
+ */
+export async function measureLog(
+  log: string,
+  runs: number,
+  engine?: LogEngine,
+): Promise<{ ms: number; heapBytes: number }> {
+  const bytes = new TextEncoder().encode(log);
+  const parser = engine ?? (await engineNamed(null));
+  return timedRuns(runs, () => parser.build(bytes));
 }
 
-// Module-level, so optimised code cannot drop the tree before the second collection.
-let _held: unknown = null;
-
 /**
- * Today's parser on `log`: the median parse time (ms) and the median heap the tree holds after a
- * collection (bytes), over `runs` parses. `parse-heap.test.ts` pins its heap per character.
+ * The median peak RSS growth of one cold parse of `log` (bytes), over `runs` fresh processes, with
+ * the build `engineName` states from `code`, as `engineNamed` reads them.
  */
-export function measureLog(
+export function measurePeak(
   log: string,
-  gc: () => void,
   runs: number,
-): { ms: number; heapBytes: number } {
-  // A first parse compiles the parser, so the runs measure neither the compile nor its code.
-  parse(log);
-  const times: number[] = [];
-  const heaps: number[] = [];
-  for (let run = 0; run < runs; run++) {
-    _held = null;
-    gc();
-    const before = process.memoryUsage().heapUsed;
-    const start = performance.now();
-    _held = parse(log);
-    times.push(performance.now() - start);
-    gc();
-    heaps.push(process.memoryUsage().heapUsed - before);
+  engineName: string | null = null,
+  code: EngineCode = 'sources',
+): number {
+  const dir = mkdtempSync(join(tmpdir(), 'bench-peak-'));
+  try {
+    const path = join(dir, 'log.log');
+    writeFileSync(path, log);
+    const peaks: number[] = [];
+    for (let run = 0; run < runs; run++) {
+      // The parent's heap limit, so GC runs as it does for the time and heap figures.
+      const child = runJsonChild(
+        peakScript,
+        [path, engineName ?? 'node', code],
+        ['--max-old-space-size=8192'],
+      );
+      peaks.push((child as PeakResult).peakBytes);
+    }
+    return median(peaks);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  _held = null;
-  return { ms: median(times), heapBytes: median(heaps) };
 }
 
 async function main(): Promise<void> {
   const args = argv.slice(2);
-  const runs = Number(flag(args, '--runs') ?? 5);
-  if (!Number.isInteger(runs) || runs < 1)
-    throw new Error('--runs must be a whole number of at least 1');
-  const engineName = flag(args, '--engine') ?? 'legacy';
-  const engine = ENGINES[engineName];
-  if (!engine) throw new Error(`--engine must be one of ${Object.keys(ENGINES).join(', ')}`);
+  const runs = runsFlag(args);
   const json = flag(args, '--json');
   const baselinePath = flag(args, '--baseline');
   const maxGrowthFlag = flag(args, '--max-heap-growth');
@@ -119,26 +130,17 @@ async function main(): Promise<void> {
   if (maxGrowth !== null && !(maxGrowth >= 0))
     throw new Error('--max-heap-growth must be a percent of at least 0');
   if (maxGrowth !== null && !baselinePath) throw new Error('--max-heap-growth needs --baseline');
+  const peak = args.includes('--peak');
+  const engineName = flag(args, '--engine');
+  const code: EngineCode = 'bundle';
+  const engine = await engineNamed(engineName, code);
 
   const results: LargeResult[] = [];
   for (const [name, options] of Object.entries(largeLogs)) {
-    const parseOnce = engine(makeLog(options));
-    const times: number[] = [];
-    const heaps: number[] = [];
-    // A first parse compiles the parser, so the runs measure neither the compile nor its code.
-    parseOnce();
-    // Holds the tree across the collection, so the heap reading includes it.
-    let tree: unknown = null;
-    for (let run = 0; run < runs; run++) {
-      tree = null;
-      const before = await liveBytes();
-      const start = performance.now();
-      tree = parseOnce();
-      times.push(performance.now() - start);
-      heaps.push((await liveBytes()) - before);
-    }
-    void tree;
-    results.push({ name, ms: median(times), heapBytes: median(heaps) });
+    const log = makeLog(options);
+    const result: LargeResult = { name, ...(await measureLog(log, runs, engine)) };
+    if (peak) result.peakBytes = measurePeak(log, runs, engineName, code);
+    results.push(result);
   }
 
   const baseline: LargeResult[] = baselinePath

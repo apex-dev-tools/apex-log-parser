@@ -1,43 +1,41 @@
 {
   "name": "@apexdevtools/apex-log-parser",
-  "version": "0.2.0",
-  "description": "Turn a Salesforce Apex debug log into a typed event tree with execution timings, governor limits and SOQL/DML counts. No dependencies.",
+  "version": "0.5.0",
+  "description": "Fast Apex log parser for Salesforce debug logs: a typed call tree with timings, governor limits and SOQL/DML counts. TypeScript, Node.js and browser.",
   "type": "module",
-  "sideEffects": ["./dist/next/worker-node.js", "./dist/next/worker-browser.js"],
+  "sideEffects": ["./dist/worker-node.js", "./dist/worker-browser.js"],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./next": {
       "node": {
-        "types": "./dist/next/node.d.ts",
-        "import": "./dist/next/node.js"
+        "types": "./dist/node.d.ts",
+        "import": "./dist/node.js"
       },
-      "types": "./dist/next/browser.d.ts",
-      "import": "./dist/next/browser.js"
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
     },
-    "./next/worker": {
-      "node": "./dist/next/worker-node.js",
-      "default": "./dist/next/worker-browser.js"
+    "./worker": {
+      "node": "./dist/worker-node.js",
+      "default": "./dist/worker-browser.js"
     },
     "./package.json": "./package.json"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/node.js",
+  "types": "./dist/node.d.ts",
   "files": ["dist"],
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.dom.json",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "bench": "vitest bench --run",
-    "bench:large": "node --expose-gc --max-old-space-size=8192 --import tsx benchmarks/scripts/large.ts",
+    "bench": "node --run bench:bundle && node --run bench:run",
+    "bench:bundle": "tsdown -c tsdown.bench.config.ts --logLevel warn",
+    "bench:run": "vitest bench --run",
+    "bench:large": "node --run bench:bundle && node --expose-gc --max-old-space-size=8192 --import tsx benchmarks/scripts/large.ts",
+    "bench:simulation": "node --run bench:bundle && node --no-opt --no-maglev --predictable --hash-seed=1 --random-seed=1 --expose-gc --max-old-space-size=8192 --import tsx benchmarks/scripts/large.ts",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
-    "ci": "biome check . && tsc --noEmit && tsc -p tsconfig.scripts.json && vitest run",
+    "ci": "biome check . && node --run typecheck && node --run typecheck:scripts && vitest run",
     "version:packages": "changeset version && biome check --write package.json",
     "prepublishOnly": "pnpm run build",
     "scrape": "tsx scripts/scrape.ts",
@@ -47,22 +45,22 @@
     "compare": "node --max-old-space-size=12288 --import tsx benchmarks/scripts/compare/compare.ts",
     "bench:views": "node --expose-gc --max-old-space-size=8192 --import tsx benchmarks/scripts/views.ts",
     "bench:async": "node --max-old-space-size=8192 --import tsx benchmarks/scripts/async.ts",
-    "bench:micro": "node --import tsx benchmarks/scripts/micro/micro.ts"
+    "bench:readme": "node --run bench:bundle && node --expose-gc --max-old-space-size=8192 --import tsx benchmarks/scripts/readme.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
+    "@biomejs/biome": "^2.6.3",
     "@changesets/cli": "^3.0.3",
-    "@codspeed/vitest-plugin": "^5.7.1",
-    "@types/node": "^26.6.3",
+    "@codspeed/vitest-plugin": "^6.1.0",
+    "@types/node": "^26.6.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "node-html-parser": "^9.0.4",
-    "tsdown": "^0.23.0",
+    "node-html-parser": "^9.0.5",
+    "tsdown": "^0.23.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "unrun": "^0.3.1",
-    "vite": "^7.3.7",
-    "vitest": "^4.1.11"
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
   },
   "engines": {
     "node": ">=22"
@@ -89,10 +87,14 @@
     "sfdc",
     "debug-log",
     "debug-logs",
+    "apex-debug-log",
+    "salesforce-debug-log",
     "apex-log",
     "apex-logs",
     "parser",
     "log-parser",
+    "debug-log-parser",
+    "apex-log-parser",
     "soql",
     "dml",
     "governor-limits",
@@ -100,7 +102,10 @@
     "call-tree",
     "performance",
     "developer-tools",
-    "typescript"
+    "typescript",
+    "javascript",
+    "nodejs",
+    "browser"
   ],
   "pnpm": {
     "onlyBuiltDependencies": ["@biomejs/biome", "esbuild"],

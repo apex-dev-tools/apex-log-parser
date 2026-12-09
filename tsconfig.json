@@ -11,7 +11,6 @@
     "isolatedDeclarations": true,
     "noEmit": true,
     "declaration": true,
-    "declarationMap": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "erasableSyntaxOnly": true,
@@ -21,5 +20,6 @@
     "outDir": "dist",
     "types": ["vitest/globals"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/__tests__/dom"]
 }

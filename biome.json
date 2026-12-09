@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.10/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -21,16 +21,12 @@
         "noUnusedImports": "error"
       },
       "complexity": {
-        "noForEach": "off",
-        "noUselessConstructor": "off"
+        "noUselessConstructor": "off",
+        "useMathMinMax": "off"
       },
       "style": {
-        "noParameterAssign": "off",
         "noNonNullAssertion": "off",
-        "noUselessElse": "off",
-        "useSingleVarDeclarator": "off",
-        "useTemplate": "off",
-        "noUnusedTemplateLiteral": "off"
+        "useTemplate": "off"
       },
       "suspicious": {
         "noAssignInExpressions": "off",
@@ -49,13 +45,27 @@
       "trailingCommas": "all"
     }
   },
+  "markdown": {
+    "formatter": {
+      "formatEmbeds": false
+    },
+    "parser": {
+      "frontmatter": true
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
   "files": {
     "includes": [
       "**",
-      "!**/dist",
-      "!**/node_modules",
       "!**/data/**/*.json",
-      "!**/scripts/__fixtures__"
+      "!**/scripts/__fixtures__",
+      "!pnpm-lock.yaml",
+      "!CHANGELOG.md",
+      "!data/salesforce-debug-log-events.md"
     ]
   }
 }

@@ -1,4 +1,4 @@
-// What the next parser's async parse() costs against a direct build, and how long it holds the
+// What the parser's async parse() costs against a direct build, and how long it holds the
 // host, on the synthetic logs. Local only.
 //   pnpm run bench:async [--runs=5] [--log=<name>]
 // Gates (100 MB): no host turn over 10 ms; the total within 10% of a direct build; an abort
@@ -8,12 +8,12 @@
 import process, { argv } from 'node:process';
 import { Worker } from 'node:worker_threads';
 import { flag, runIfMain } from '../../scripts/cli.js';
-import { nodeEngine } from '../../src/next/engine/node.js';
-import type { ApexLog } from '../../src/next/node.js';
-import { fromBuffers, parse, toBuffers } from '../../src/next/node.js';
-import { apexLog } from '../../src/next/views/log.js';
+import { nodeEngine } from '../../src/engine/node.js';
+import type { ApexLog } from '../../src/node.js';
+import { fromBuffers, parse, toBuffers } from '../../src/node.js';
+import { apexLog } from '../../src/views/log.js';
 import { largeLogs, makeLog } from '../fixtures/fixtures.js';
-import { median } from './large.js';
+import { median, runsFlag } from './runs.js';
 import { versus } from './versus.js';
 
 const GATES = { turnMs: 10, overBuild: 0.1, abortMs: 10, reopenMs: 20 } as const;
@@ -83,16 +83,14 @@ const verdict = (pass: boolean, gate: string): string =>
 
 async function main(): Promise<void> {
   const args = argv.slice(2);
-  const runs = Number(flag(args, '--runs') ?? 5);
-  if (!Number.isInteger(runs) || runs < 1)
-    throw new Error('--runs must be a whole number of at least 1');
+  const runs = runsFlag(args);
   // A renamed log would otherwise skip the gates and still pass.
   if (!(GATE_LOG in largeLogs)) throw new Error(`No log ${GATE_LOG} for the gates`);
   const only = flag(args, '--log');
   const names = only ? [only] : Object.keys(largeLogs);
   let failed = false;
   // One worker for every log, as a host keeps one; it runs the source, as tsx compiles it.
-  const worker = new Worker(new URL('../../src/next/worker/node.ts', import.meta.url), {
+  const worker = new Worker(new URL('../../src/worker/node.ts', import.meta.url), {
     execArgv: ['--import', 'tsx'],
   });
   try {

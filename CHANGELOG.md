@@ -1,5 +1,61 @@
 # @apexdevtools/apex-log-parser
 
+## 0.5.0
+
+### Minor Changes
+
+- 5697437: Breaking: `ApexEvent.namespace` and `Columns.namespace` give `'default'` for code in no package, not `null` or -1, and `ApexLog.namespaces` lists it. To migrate, compare with the new `DEFAULT_NAMESPACE` in place of `null`.
+- c8aeab3: `ExplainPlan.relativeCost` reads a plan with a note after the cost, as `relativeCost 0 (with skinny table)`; it was `null`. The new `relativeCostNote` gives that note.
+
+### Patch Changes
+
+- 5989e75: `parse` accepts a DOM `fetch` `Response` and a DOM `ReadableStream` with no cast, when the DOM types are in `lib`. `StreamRead`: a done read can now carry a `value`. `parse` ignores it.
+- e5e2b47: A second anonymous Apex log in the same text now raises the Multiple-Logs issue. Before, its `Execute Anonymous:` lines hid it, and its events were read into the first log.
+- 5989e75: `parse` accepts a `SharedArrayBuffer` with no cast. It read one before, but the types did not allow it.
+- 79831c2: On a 100 MB log, the first read of `columns.text` is about 28% faster: 52 ms in place of 73 ms. A read of every event's `text` is about 24% faster: 68 ms in place of 90 ms.
+
+## 0.4.0
+
+### Minor Changes
+
+- d282f5c: **Breaking:** new parser and a new API. The old parser is removed.
+  
+  It still gives the event tree, with times, SOQL, DML and SOSL counts, and governor limits for the whole log and per namespace. What is new:
+  
+  - **About 6× faster and up to 22× less memory than v0.3** (8–100 MB logs; 7–8.5× faster than v0.2).
+    - A 20 MB log: 33 ms and 11 MB, was 221 ms and 190 MB.
+    - A 100 MB log: 131 ms and 37 MB, was 829 ms and 812 MB.
+  - **Streaming.** Reads a string, bytes, a `Blob`, a `Response` or a stream, not only a string.
+  - **Off the main thread.** Parses in 5 ms slices, with cancel and progress, or in a worker.
+  - **Variables.** The locals, `this` and statics each event could see, with their last write.
+  - **Reads hold almost nothing.** Each read makes a new event object, so the log keeps none: reading every event's text of a 95 MB log adds 2 MB to the 25 MB the parse holds. v0.3 held 761 MB. `columns` gives every number, flag, count and frame text id as typed arrays, for a pass you repeat: a call tree of that log takes 5 ms on repeat.
+  
+  What breaks:
+  
+  - **Async.** `const log = await parse(text)`.
+  - **Views, not classes.** No event classes, `ApexLogParser` or `instanceof`. Use `event.type`, `event.kind` or `log.ofType(type)`.
+  - **A new event object per read.** `log.event(1) !== log.event(1)`, so key a `Map` by `id`.
+  - **Exit lines are not events.** They set the end and duration of their frame.
+  - **`null` means not stated**, not `''`, `0` or `'default'`.
+  - **Renamed:** `eventIndex` → `id`, `timestamp` → `startTimestamp`, `exitStamp` → `endTimestamp`, `isParent` → `isFrame`, `isTruncated` → `endedBy`, `logIssues` → `issues`, `governorLimits` → `limits`. Import from the root; `./next` is gone. The compiler finds the rest.
+
+## 0.3.0
+
+### Minor Changes
+
+- e077478: **Breaking, both parsers:** require Node.js 22 or later
+- 04159cc: **New parser (opt-in):** add a new, experimental parser at `@apexdevtools/apex-log-parser/next`. It replaces today's parser in v1, and its API can change before then. Today's `parse` does not change.
+  
+  **6–9× faster and 8× less memory used vs v0.2.0**, on logs of 8 to 100 MB. A 100 MB log parse was measured at 182 ms instead of 1,646 ms, with 141 MB memory held instead of 1,100 MB.
+  
+  - `parse` is async. It reads a string, bytes, a `Blob`, a `fetch` `Response`, a `ReadableStream` or an async iterable.
+  - It works in time slices of 5 ms, so the page or the event loop stays responsive. `signal` stops it, and `onProgress` reports how far it is.
+  - Optional: for more speed and a clear main thread, the `worker` option runs the parse in a worker that loads `@apexdevtools/apex-log-parser/next/worker`. In a browser, use a `blob:` URL for the worker.
+  - Optional: `toBuffers` and `fromBuffers` move a parsed log to another thread without a copy.
+  - Each event tells you what kind of work it is (`kind`), and gives the extra values on its log line, such as a query plan or heap bytes (`details`). `ofType` finds every event of the types you name. `columns` gives the times and tree links of every event as plain arrays.
+  - A Node build and a browser build are both available.
+- a006ff8: **Current parser (root `parse`):** parse logs of 20 MB or more 28% faster on average, with 27% less heap
+
 ## 0.2.0
 
 ### Minor Changes
